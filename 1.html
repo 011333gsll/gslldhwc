@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>随机背景生成器 · 自由定制款</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #1e1e2f;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      color: #eee;
+    }
+    .container {
+      max-width: 1000px;
+      width: 100%;
+      background: #2a2a3c;
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 16px;
+      font-weight: 400;
+      letter-spacing: 2px;
+      color: #ffd966;
+    }
+    .canvas-wrapper {
+      background: #000;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: center;
+      box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+    }
+    canvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 15px;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    label {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #aaa;
+    }
+    input, select, button {
+      background: #3a3a4e;
+      border: 1px solid #555;
+      color: white;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    input:hover, select:hover, button:hover {
+      background: #4a4a5e;
+      border-color: #ffd966;
+    }
+    input[type="color"] {
+      width: 60px;
+      height: 40px;
+      padding: 2px;
+      background: transparent;
+    }
+    button {
+      background: #5a5a7a;
+      font-weight: bold;
+      border: none;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button.primary {
+      background: #ffb347;
+      color: #1e1e2f;
+      border: none;
+    }
+    button.primary:hover {
+      background: #ffa01c;
+    }
+    .size-group {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+    .size-group input {
+      width: 80px;
+    }
+    @media (max-width: 700px) {
+      .controls { flex-direction: column; align-items: stretch; }
+      .control-group { width: 100%; }
+      .size-group { justify-content: space-between; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🎨 风筝 · 随心背景</h1>
+
+    <!-- 预览画布 -->
+    <div class="canvas-wrapper">
+      <canvas id="bgCanvas" width="800" height="450"></canvas>
+    </div>
+
+    <!-- 控制栏 -->
+    <div class="controls">
+      <div class="control-group">
+        <label>🎯 主色调</label>
+        <input type="color" id="baseColor" value="#4a90e2">
+      </div>
+
+      <div class="control-group">
+        <label>📐 风格款式</label>
+        <select id="styleSelect">
+          <option value="random">🎲 随机惊喜</option>
+          <option value="gradient">🌈 流动渐变</option>
+          <option value="geometric">🔷 几何拼接</option>
+          <option value="waves">〰️ 音浪波形</option>
+          <option value="dots">✨ 星空点阵</option>
+          <option value="fractal">🌿 分形树枝</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label>📏 宽度 × 高度</label>
+        <div class="size-group">
+          <input type="number" id="widthInput" value="1920" min="100" max="4000" step="10">
+          <span>×</span>
+          <input type="number" id="heightInput" value="1080" min="100" max="4000" step="10">
+        </div>
+      </div>
+
+      <button id="randomSizeBtn" title="随机常用尺寸">🎲尺寸</button>
+
+      <button id="generateBtn" class="primary">✨ 生成背景</button>
+      <button id="downloadBtn">⬇️ 下载 PNG</button>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      const canvas = document.getElementById('bgCanvas');
+      const ctx = canvas.getContext('2d');
+
+      // 控件
+      const baseColorInput = document.getElementById('baseColor');
+      const styleSelect = document.getElementById('styleSelect');
+      const widthInput = document.getElementById('widthInput');
+      const heightInput = document.getElementById('heightInput');
+      const randomSizeBtn = document.getElementById('randomSizeBtn');
+      const generateBtn = document.getElementById('generateBtn');
+      const downloadBtn = document.getElementById('downloadBtn');
+
+      // ---------- 工具函数：颜色转换 ----------
+      function hexToRgb(hex) {
+        const r = parseInt(hex.slice(1,3), 16);
+        const g = parseInt(hex.slice(3,5), 16);
+        const b = parseInt(hex.slice(5,7), 16);
+        return [r, g, b];
+      }
+
+      function rgbToHex(r, g, b) {
+        return '#' + [r, g, b].map(x => {
+          const h = x.toString(16);
+          return h.length === 1 ? '0' + h : h;
+        }).join('');
+      }
+
+      // 基于主色调生成调色板（同色系变化 + 少量对比）
+      function generatePalette(baseHex, count = 5) {
+        const [r, g, b] = hexToRgb(baseHex);
+        const palette = [baseHex];
+        // 转换为 HSL 更容易变化
+        const toHsl = (r, g, b) => {
+          r /= 255; g /= 255; b /= 255;
+          const max = Math.max(r, g, b), min = Math.min(r, g, b);
+          let h, s, l = (max + min) / 2;
+          if (max === min) { h = s = 0; }
+          else {
+            const d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            switch (max) {
+              case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+              case g: h = ((b - r) / d + 2) / 6; break;
+              case b: h = ((r - g) / d + 4) / 6; break;
+            }
+          }
+          return [h * 360, s * 100, l * 100];
+        };
+        const toRgb = (h, s, l) => {
+          h /= 360; s /= 100; l /= 100;
+          let r, g, b;
+          if (s === 0) { r = g = b = l; }
+          else {
+            const hue2rgb = (p, q, t) => {
+              if (t < 0) t += 1;
+              if (t > 1) t -= 1;
+              if (t < 1/6) return p + (q - p) * 6 * t;
+              if (t < 1/2) return q;
+              if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+              return p;
+            };
+            const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+            const p = 2 * l - q;
+            r = hue2rgb(p, q, h + 1/3);
+            g = hue2rgb(p, q, h);
+            b = hue2rgb(p, q, h - 1/3);
+          }
+          return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+        };
+
+        const [h, s, l] = toHsl(r, g, b);
+        for (let i = 1; i < count; i++) {
+          // 改变亮度 ±15%，饱和度稍微变化，色相微小偏移
+          const newL = Math.min(100, Math.max(0, l + (Math.random() * 30 - 15)));
+          const newS = Math.min(100, Math.max(0, s + (Math.random() * 20 - 10)));
+          const newH = (h + (Math.random() * 30 - 15) + 360) % 360;
+          const [nr, ng, nb] = toRgb(newH, newS, newL);
+          palette.push(rgbToHex(nr, ng, nb));
+        }
+        // 偶尔加入一个互补色点缀（10%概率）
+        if (Math.random() < 0.3) {
+          const compH = (h + 180) % 360;
+          const [cr, cg, cb] = toRgb(compH, s, l);
+          palette.push(rgbToHex(cr, cg, cb));
+        }
+        return palette;
+      }
+
+      // ---------- 绘制函数 ----------
+      function drawGradient(ctx, w, h, palette) {
+        const type = Math.random() > 0.5 ? 'linear' : 'radial';
+        const grad = type === 'linear'
+          ? ctx.createLinearGradient(0, 0, w * (0.2 + Math.random() * 0.8), h * (0.2 + Math.random() * 0.8))
+          : ctx.createRadialGradient(w * Math.random(), h * Math.random(), w * 0.1,
+                                     w * Math.random(), h * Math.random(), Math.max(w, h) * 0.9);
+        const stops = [];
+        for (let i = 0; i < palette.length; i++) {
+          stops.push({ offset: i / (palette.length - 1), color: palette[i] });
+        }
+        // 随机顺序
+        stops.sort(() => Math.random() - 0.5);
+        stops.forEach(s => grad.addColorStop(s.offset, s.color));
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      function drawGeometric(ctx, w, h, palette) {
+        ctx.clearRect(0, 0, w, h);
+        const shapes = ['rect', 'circle', 'triangle'];
+        const count = 20 + Math.floor(Math.random() * 40);
+        for (let i = 0; i < count; i++) {
+          const color = palette[Math.floor(Math.random() * palette.length)];
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.3 + Math.random() * 0.6;
+          const shape = shapes[Math.floor(Math.random() * shapes.length)];
+          const x = Math.random() * w;
+          const y = Math.random() * h;
+          const size = 20 + Math.random() * (Math.min(w, h) * 0.25);
+          ctx.beginPath();
+          if (shape === 'rect') {
+            ctx.fillRect(x, y, size, size * (0.5 + Math.random()));
+          } else if (shape === 'circle') {
+            ctx.arc(x, y, size / 2, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // 三角形
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + size, y + (Math.random() - 0.5) * size);
+            ctx.lineTo(x + size * (0.5 + Math.random() * 0.5), y - size * 0.8);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function drawWaves(ctx, w, h, palette) {
+        ctx.clearRect(0, 0, w, h);
+        const waveCount = 3 + Math.floor(Math.random() * 5);
+        for (let i = 0; i < waveCount; i++) {
+          ctx.beginPath();
+          const color = palette[i % palette.length];
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2 + Math.random() * 4;
+          ctx.globalAlpha = 0.6 + Math.random() * 0.4;
+          const amplitude = h * (0.1 + Math.random() * 0.25);
+          const frequency = (1 + Math.random() * 4) * Math.PI / w;
+          const phase = Math.random() * Math.PI * 2;
+          const yOffset = h * (0.2 + (i / waveCount) * 0.6);
+          ctx.moveTo(0, yOffset);
+          for (let x = 0; x <= w; x += 5) {
+            const y = yOffset + Math.sin(x * frequency + phase) * amplitude;
+            ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function drawDots(ctx, w, h, palette) {
+        ctx.clearRect(0, 0, w, h);
+        const dotCount = 80 + Math.floor(Math.random() * 200);
+        for (let i = 0; i < dotCount; i++) {
+          const color = palette[Math.floor(Math.random() * palette.length)];
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.4 + Math.random() * 0.5;
+          const x = Math.random() * w;
+          const y = Math.random() * h;
+          const radius = 1 + Math.random() * 6;
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function drawFractalTree(ctx, w, h, palette) {
+        ctx.clearRect(0, 0, w, h);
+        // 树枝递归
+        function branch(x, y, len, angle, depth) {
+          if (depth > 8 || len < 3) return;
+          const endX = x + Math.cos(angle) * len;
+          const endY = y + Math.sin(angle) * len;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(endX, endY);
+          const colorIndex = depth % palette.length;
+          ctx.strokeStyle = palette[colorIndex];
+          ctx.lineWidth = len * 0.08;
+          ctx.globalAlpha = 0.8;
+          ctx.stroke();
+          // 递归子分支
+          const newLen = len * (0.65 + Math.random() * 0.15);
+          const angleDiff = 0.3 + Math.random() * 0.4;
+          branch(endX, endY, newLen, angle - angleDiff, depth + 1);
+          branch(endX, endY, newLen, angle + angleDiff, depth + 1);
+        }
+        const startX = w * (0.3 + Math.random() * 0.4);
+        const startY = h * 0.8;
+        const startLen = h * (0.2 + Math.random() * 0.2);
+        branch(startX, startY, startLen, -Math.PI / 2, 0);
+        ctx.globalAlpha = 1;
+      }
+
+      // ---------- 主绘制调度 ----------
+      function drawBackground() {
+        const w = parseInt(widthInput.value, 10) || 1920;
+        const h = parseInt(heightInput.value, 10) || 1080;
+        // 更新 canvas 尺寸
+        canvas.width = w;
+        canvas.height = h;
+        // 限制显示大小 (保持比例预览)
+        const maxDisplayWidth = 800;
+        if (w > maxDisplayWidth) {
+          canvas.style.width = maxDisplayWidth + 'px';
+          canvas.style.height = (h * (maxDisplayWidth / w)) + 'px';
+        } else {
+          canvas.style.width = w + 'px';
+          canvas.style.height = h + 'px';
+        }
+
+        const baseHex = baseColorInput.value;
+        let style = styleSelect.value;
+        // 如果选随机，则随机分配一种风格
+        if (style === 'random') {
+          const styles = ['gradient', 'geometric', 'waves', 'dots', 'fractal'];
+          style = styles[Math.floor(Math.random() * styles.length)];
+        }
+        const palette = generatePalette(baseHex, 6);
+
+        ctx.clearRect(0, 0, w, h);
+        // 根据风格调用不同绘制
+        switch (style) {
+          case 'gradient': drawGradient(ctx, w, h, palette); break;
+          case 'geometric': drawGeometric(ctx, w, h, palette); break;
+          case 'waves': drawWaves(ctx, w, h, palette); break;
+          case 'dots': drawDots(ctx, w, h, palette); break;
+          case 'fractal': drawFractalTree(ctx, w, h, palette); break;
+          default: drawGradient(ctx, w, h, palette);
+        }
+      }
+
+      // 随机尺寸（常用壁纸尺寸）
+      function randomSize() {
+        const sizes = [
+          [1920, 1080], [1366, 768], [1280, 720], [2560, 1440],
+          [1080, 1920], [750, 1334], [1440, 900], [1024, 1024]
+        ];
+        const pick = sizes[Math.floor(Math.random() * sizes.length)];
+        widthInput.value = pick[0];
+        heightInput.value = pick[1];
+        drawBackground();
+      }
+
+      // 下载为 PNG
+      function downloadPNG() {
+        const w = canvas.width;
+        const h = canvas.height;
+        // 直接使用当前 canvas 内容导出
+        const link = document.createElement('a');
+        link.download = `背景_${w}x${h}_${Date.now()}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      }
+
+      // 事件绑定
+      generateBtn.addEventListener('click', drawBackground);
+      downloadBtn.addEventListener('click', downloadPNG);
+      randomSizeBtn.addEventListener('click', randomSize);
+      // 改变颜色或风格时自动重新生成
+      baseColorInput.addEventListener('input', drawBackground);
+      styleSelect.addEventListener('change', drawBackground);
+      widthInput.addEventListener('change', drawBackground);
+      heightInput.addEventListener('change', drawBackground);
+
+      // 初始生成
+      drawBackground();
+    })();
+  </script>
+</body>
+</html>
